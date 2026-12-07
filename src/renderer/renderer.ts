@@ -13,6 +13,7 @@ declare global {
       onSnapshot(cb: (snap: HudSnapshot) => void): void;
       onFocusTile(cb: (threadId: string) => void): void;
       acknowledge(threadId: string): Promise<boolean>;
+      acknowledgeAllDone(): Promise<number>;
       jump(threadId: string): Promise<{ ok: boolean; message: string }>;
       toggleQuiet(): Promise<boolean>;
       toggleOnTop(): Promise<boolean>;
@@ -28,6 +29,7 @@ const statusEl = document.getElementById('status') as HTMLElement;
 const dot = document.getElementById('dot') as HTMLElement;
 const counts = document.getElementById('counts') as HTMLElement;
 const toast = document.getElementById('toast') as HTMLElement;
+const clearDone = document.getElementById('clear-done') as HTMLButtonElement;
 
 /** Beyond this, live subagents collapse to a count. */
 const MAX_CHILD_ROWS = 3;
@@ -189,6 +191,10 @@ function render(snap: HudSnapshot): void {
   if (snap.hiddenCount) parts.push(`${snap.hiddenCount} quiet`);
   counts.textContent = parts.join(' · ');
 
+  // The bulk clear only appears when there is something for it to clear.
+  clearDone.hidden = done === 0;
+  clearDone.textContent = `Clear done (${done})`;
+
   statusEl.textContent = snap.statusLine;
   dot.classList.toggle('off', !snap.connected);
 }
@@ -201,6 +207,10 @@ window.hud.onFocusTile((threadId) => {
   node?.focus();
 });
 
+clearDone.addEventListener('click', async () => {
+  const n = await window.hud.acknowledgeAllDone();
+  showToast(n ? `Cleared ${n} finished thread${n === 1 ? '' : 's'}.` : 'Nothing finished to clear.');
+});
 document.getElementById('quiet')?.addEventListener('click', async (e) => {
   const on = await window.hud.toggleQuiet();
   (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(on));

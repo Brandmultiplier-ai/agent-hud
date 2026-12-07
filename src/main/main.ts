@@ -271,6 +271,16 @@ ipcMain.handle('hud:acknowledge', (_e, threadId: string) => {
   return ok;
 });
 
+ipcMain.handle('hud:acknowledge-all-done', () => {
+  const cleared = engine.acknowledgeAllDone();
+  if (cleared.length) {
+    for (const id of cleared) lastNotified.delete(id);
+    scheduleSave();
+    pushSnapshot();
+  }
+  return cleared.length;
+});
+
 ipcMain.handle('hud:toggle-quiet', () => {
   cfg.showQuiet = !cfg.showQuiet;
   saveConfig(cfg);

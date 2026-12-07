@@ -2,7 +2,7 @@
 //
 // contextIsolation is on and nodeIntegration is off, so the page cannot touch
 // the filesystem, the network, or the state engine. It can call exactly the
-// six things below and nothing else.
+// things below and nothing else.
 
 import { contextBridge, ipcRenderer } from 'electron';
 import type { HudSnapshot } from '../shared/types.js';
@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('hud', {
   },
   acknowledge: (threadId: string): Promise<boolean> =>
     ipcRenderer.invoke('hud:acknowledge', threadId),
+  acknowledgeAllDone: (): Promise<number> => ipcRenderer.invoke('hud:acknowledge-all-done'),
   jump: (threadId: string): Promise<{ ok: boolean; message: string }> =>
     ipcRenderer.invoke('hud:jump', threadId),
   toggleQuiet: (): Promise<boolean> => ipcRenderer.invoke('hud:toggle-quiet'),

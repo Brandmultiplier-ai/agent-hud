@@ -146,6 +146,23 @@ test('only finished or failed threads can be acknowledged — never live work', 
   assert.equal(e.acknowledge('nope'), false);
 });
 
+test('clear-all-done clears every DONE thread and its subagents, and nothing else', () => {
+  const e = new StateEngine();
+  e.apply(ev('turn_finished', { threadId: 'done-1' }));
+  e.apply(ev('turn_finished', { threadId: 'done-2' }));
+  e.apply(ev('turn_finished', { threadId: 'kid', parentThreadId: 'done-1' }));
+  e.apply(ev('tool_started', { threadId: 'live' }));
+  e.apply(ev('error', { threadId: 'failed', detail: { errorText: 'boom' } }));
+
+  assert.deepEqual(e.acknowledgeAllDone().sort(), ['done-1', 'done-2']);
+  assert.equal(e.get('done-1')!.acknowledged, true);
+  assert.equal(e.get('done-2')!.acknowledged, true);
+  assert.equal(e.get('kid')!.acknowledged, true, 'subagents clear with their parent');
+  assert.equal(e.get('live')!.acknowledged, false, 'live work is never cleared');
+  assert.equal(e.get('failed')!.acknowledged, false, 'errors stay for a look');
+  assert.deepEqual(e.acknowledgeAllDone(), [], 'a second sweep finds nothing');
+});
+
 // ---------------------------------------------------------------------------
 // The interrupt rule — forced by the captured `is_interrupt` field
 // ---------------------------------------------------------------------------

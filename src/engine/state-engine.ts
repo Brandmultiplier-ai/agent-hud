@@ -354,6 +354,24 @@ export class StateEngine {
   }
 
   /**
+   * Clear every finished thread at once: the operator's Monday-morning sweep.
+   *
+   * Narrower than acknowledge() on purpose. It takes DONE only, never ERROR:
+   * a failure may still need a look, and a bulk action should not bury one.
+   * It takes top-level threads only, because those are the only DONE tiles on
+   * the grid; each goes through acknowledge(), so its subagents clear with it
+   * exactly as a single click would. Returns the ids it cleared.
+   */
+  acknowledgeAllDone(): string[] {
+    const cleared: string[] = [];
+    for (const t of [...this.threads.values()]) {
+      if (t.parentThreadId || t.acknowledged || t.state !== 'DONE') continue;
+      if (this.acknowledge(t.threadId)) cleared.push(t.threadId);
+    }
+    return cleared;
+  }
+
+  /**
    * Apply a title the HUD generated itself, for threads whose real name lives
    * only on Anthropic's servers (all Cowork threads). Deliberately refuses to
    * overwrite a genuine app name — a made-up label must never displace the

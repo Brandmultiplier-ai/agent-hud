@@ -1,6 +1,56 @@
-# Where things stand — 2026-10-28
+# Where things stand — 2026-12-15
 
 **Read this first.** It is the fastest way to know what works, what is broken, and what to try next.
+
+---
+
+## CHANGED 2026-12-15 — routine filter stops leaking; Clear done button
+
+CR: the grid is cluttered with recurring and scheduled tasks; show only
+threads he started himself. `hideRoutines` was already on. It leaked for a
+reason worse than the "payload-identical" note in PHASE1-REPORT:
+
+**The filter was stateless, so even routines it caught built tiles.** Only a
+run's first event (`UserPromptSubmit`) carries the prompt. The adapter
+dropped that one event, then passed the run's `PreToolUse`, `PostToolUse`
+and `Stop` one by one, and lazy tile creation built the tile from the first
+of them. The old test checked a single event, so it never saw this.
+
+**Changed:**
+
+- **Sticky per run.** `IngestServer` remembers each session it recognised as
+  a routine and drops every later event from it (bounded to 2,000 sessions,
+  in memory). If an event slipped in ahead of the prompt, `main.ts` removes
+  the tile it built, with its subagents. That is not clearing a DONE: a
+  routine tile was never meant to exist.
+- **Saved-prompt match.** `loadRoutines()` now reads each routine's
+  `SKILL.md` (frontmatter stripped). A run whose first prompt matches that
+  saved text, case and line breaks ignored, is a routine, even when the
+  prompt never names its slug. Prompts under 40 characters are not matched.
+- **Live routine list.** The folder is re-read at most once a minute, so a
+  routine added while the HUD runs is recognised without a restart.
+- **Clear done (N)** in the title bar (shipped 2026-12-07, commit `ee1dc8d`)
+  clears every top-level DONE tile through `acknowledge`. Errors and live
+  work stay. CR asked for it, reversing the 09-21 note below.
+
+**A lead, not built:** in the one captured scheduled run (`2fbd1490`),
+`permission_mode` was `default`; in all four hand-started cloud threads it
+was `auto`. The scheduled run also fired no `SubagentStop`. One sample
+each. If routines still leak, `permission_mode` on a `/home/claude` session
+is the next signal to test — but it would hide any thread CR starts in an
+ask-first mode, so it needs his answer first.
+
+### ASSUMPTIONS I MADE
+
+1. **A routine fires with its SKILL.md text as the prompt.** Inferred from
+   the probe run, which arrived with the task's saved wording, not what CR
+   typed. `// UNVERIFIED` in `hook-adapter.ts`. If false, the saved-prompt
+   match catches nothing and only the slug match and the sticky fix help.
+2. **The sticky memory may forget across a restart.** A routine mid-run when
+   the HUD restarts can leave one tile. Rare; Clear done handles it.
+3. **Tiles already on the grid from routines are not removed by this
+   change.** The filter only acts on new events; Clear done clears the
+   finished ones.
 
 ---
 

@@ -138,6 +138,23 @@ test('a routine is caught when its prompt names it, hyphenated or spaced', () =>
   assert.equal(looksLikeRoutine({ prompt: 'unrelated work' }, slugs), false);
 });
 
+test('a routine is caught when its prompt matches the text saved in its SKILL.md', () => {
+  const saved = [
+    'pull every meeting from the last seven days, list decisions and owners, and email the summary to me',
+  ];
+  const slugs = new Set(['weekly-meeting-analysis']);
+  const exact = 'Pull every meeting from the last seven days, list decisions and owners,\n and email the summary to me';
+  assert.equal(looksLikeRoutine({ cwd: '/home/claude', prompt: exact }, slugs, saved), true, 'case and line breaks do not matter');
+  const wrapped = `Scheduled task: ${exact}. Today is Monday.`;
+  assert.equal(looksLikeRoutine({ cwd: '/home/claude', prompt: wrapped }, slugs, saved), true, 'saved text inside a longer prompt');
+  assert.equal(
+    looksLikeRoutine({ cwd: '/home/claude', prompt: 'Pull every meeting with Acme and tell me what they asked for' }, slugs, saved),
+    false,
+    'a prompt that only shares some words is not a routine',
+  );
+  assert.equal(looksLikeRoutine({ cwd: '/home/claude', prompt: 'pull every meeting' }, slugs, saved), false, 'too short to match on');
+});
+
 test('KNOWN GAP: a cloud routine whose prompt does not name it is NOT caught', () => {
   // This documents a real limitation rather than asserting correct behaviour.
   // A scheduled run captured live was payload-identical to an interactive

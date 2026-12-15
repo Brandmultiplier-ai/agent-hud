@@ -16,7 +16,7 @@ import { project } from '../engine/project.js';
 import { TitleQueue } from '../engine/titler.js';
 import { IngestServer } from '../ingest/server.js';
 import { checkAddress, describeAddress } from './address.js';
-import { loadRoutineSlugs } from '../ingest/routines.js';
+import { loadRoutines } from '../ingest/routines.js';
 import type { ThreadEvent, ThreadState } from '../shared/types.js';
 
 const TICK_MS = 1000;
@@ -181,14 +181,36 @@ function onEvent(ev: ThreadEvent): void {
   pushSnapshot();
 }
 
+/**
+ * A run turned out to be a routine after some of its events had already
+ * arrived. Remove the tile they built, and its subagents. This is not the
+ * operator clearing DONE: a routine tile was never meant to exist, so taking
+ * it away does not touch the sticky-DONE rule.
+ */
+function forgetRoutineSession(sessionId: string): void {
+  let changed = engine.forget(sessionId);
+  for (const t of engine.all()) {
+    if (t.parentThreadId === sessionId) changed = engine.forget(t.threadId) || changed;
+  }
+  if (changed) {
+    lastNotified.delete(sessionId);
+    scheduleSave();
+    pushSnapshot();
+  }
+}
+
 async function startIngest(): Promise<void> {
-  const slugs = loadRoutineSlugs();
+  const routines = loadRoutines();
+  const slugs = routines.slugs;
   const server = new IngestServer({
     port: cfg.port,
     secret: cfg.ingestSecret,
     hideRoutines: cfg.hideRoutines,
-    routineSlugs: slugs,
+    routineSlugs: routines.slugs,
+    routinePrompts: routines.prompts,
+    reloadRoutines: () => loadRoutines(),
     onEvent,
+    onRoutineSession: forgetRoutineSession,
     onLog: log,
   });
   try {

@@ -16,7 +16,12 @@ const SID = '4603d1d5-aa0e-53dc-8213-7679f4d76203';
 
 async function withServer(
   fn: (base: string, events: ThreadEvent[], server: IngestServer) => Promise<void>,
-  opts: { hideRoutines?: boolean; routineSlugs?: Set<string> } = {},
+  opts: {
+    hideRoutines?: boolean;
+    routineSlugs?: Set<string>;
+    routinePrompts?: string[];
+    onRoutineSession?: (sid: string) => void;
+  } = {},
 ): Promise<void> {
   const events: ThreadEvent[] = [];
   // Port 0 lets the OS pick a free one, so tests never collide with a running HUD.
@@ -25,6 +30,8 @@ async function withServer(
     secret: SECRET,
     hideRoutines: opts.hideRoutines ?? false,
     routineSlugs: opts.routineSlugs ?? new Set(),
+    routinePrompts: opts.routinePrompts,
+    onRoutineSession: opts.onRoutineSession,
     onEvent: (e) => events.push(e),
   });
   await server.start();
@@ -176,6 +183,63 @@ test('routine filtering is counted separately so it is visible, not silent', asy
       assert.equal(events.length, 0);
       assert.equal(server.stats.filtered, 1);
       assert.equal(server.stats.ignored, 0, 'filtered is not the same as unrecognised');
+    },
+    { hideRoutines: true, routineSlugs: new Set(['daily-briefing']) },
+  );
+});
+
+test('a routine caught by its prompt stays caught for the rest of its run', async () => {
+  // The leak this fixes: only the first event carries the prompt. The tool
+  // calls and the finish that follow used to pass the filter one by one, and
+  // the first of them built the tile anyway.
+  const recognised: string[] = [];
+  await withServer(
+    async (base, events, server) => {
+      const seq = [
+        { hook_event_name: 'UserPromptSubmit', prompt: 'Produce my daily briefing', cwd: '/home/claude' },
+        { hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: '/home/claude' },
+        { hook_event_name: 'PostToolUse', tool_name: 'Bash', cwd: '/home/claude' },
+        { hook_event_name: 'Stop', last_assistant_message: 'Done.', cwd: '/home/claude' },
+      ];
+      for (const p of seq) await post(base, { ...p, session_id: SID }, AUTH);
+      await new Promise((r) => setTimeout(r, 80));
+      assert.equal(events.length, 0, 'no event from a routine run reaches the engine');
+      assert.equal(server.stats.filtered, 4);
+      assert.deepEqual(recognised, [SID], 'the app is told once, so it can drop any early tile');
+    },
+    {
+      hideRoutines: true,
+      routineSlugs: new Set(['daily-briefing']),
+      onRoutineSession: (sid) => recognised.push(sid),
+    },
+  );
+});
+
+test('a routine caught by its saved prompt is filtered even when the prompt never names it', async () => {
+  const saved = 'summarise yesterday\'s calls and post the three biggest risks to the team channel';
+  await withServer(
+    async (base, events) => {
+      await post(
+        base,
+        { hook_event_name: 'UserPromptSubmit', session_id: SID, cwd: '/home/claude',
+          prompt: "Summarise yesterday's calls and post the three biggest risks to the team channel" },
+        AUTH,
+      );
+      await post(base, { hook_event_name: 'Stop', session_id: SID, cwd: '/home/claude' }, AUTH);
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(events.length, 0);
+    },
+    { hideRoutines: true, routineSlugs: new Set(['call-risks']), routinePrompts: [saved] },
+  );
+});
+
+test('a thread the operator started is untouched by the routine memory', async () => {
+  await withServer(
+    async (base, events) => {
+      await post(base, { hook_event_name: 'UserPromptSubmit', session_id: SID, cwd: '/home/claude', prompt: 'Draft the Q1 proposal' }, AUTH);
+      await post(base, { hook_event_name: 'Stop', session_id: SID, cwd: '/home/claude' }, AUTH);
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(events.length, 2);
     },
     { hideRoutines: true, routineSlugs: new Set(['daily-briefing']) },
   );

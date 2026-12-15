@@ -8,6 +8,7 @@
 // Every mapping below traces to a payload captured live on 2026-08-28 and
 // documented in docs/PHASE0-PAYLOADS.md. Nothing here is from documentation.
 
+import { normalisePrompt } from './routines.js';
 import type { EventKind, EventSource, ThreadEvent } from '../shared/types.js';
 
 /** The raw shape, as observed. Everything optional — never trust a payload. */
@@ -152,6 +153,8 @@ export type AdaptOptions = {
   aiTitle?: string;
   /** Routine slugs from ~/Documents/Claude/Scheduled. Used for filtering. */
   routineSlugs?: ReadonlySet<string>;
+  /** Saved routine prompts, normalised. See routines.ts. */
+  routinePrompts?: readonly string[];
   hideRoutines?: boolean;
   /** Injected so tests are deterministic. */
   now?: () => string;
@@ -168,22 +171,49 @@ export type AdaptOptions = {
  *
  *   1. `cwd` under the routines directory — reliable, but only ever true for
  *      LOCAL runs. Cloud routines always report /home/claude.
- *   2. Prompt text beginning with a known routine slug — a heuristic, and it
- *      will miss routines whose prompt does not name them.
+ *   2. Prompt text naming a known routine slug — a heuristic, and it will
+ *      miss routines whose prompt does not name them.
+ *   3. Prompt text matching a routine's saved SKILL.md text. A routine fires
+ *      with the prompt saved for it, so this catches the ones signal 2
+ *      misses. // UNVERIFIED: that Cowork sends the SKILL.md body as the
+ *      prompt is inferred from the one-off probe, whose run arrived with the
+ *      task's saved wording rather than what CR typed. Confirm on a real one.
+ *
+ * Only the first event of a run carries the prompt, so this answer has to be
+ * remembered per session by the caller (IngestServer does). Without that,
+ * a caught routine's later events would build its tile anyway.
  *
  * The probe that established this fired a one-off scheduled task, not one of
  * the operator's 21 real routines, so it remains possible that real routines
  * are distinguishable in a way this cannot yet see. Verify when one fires.
  * Until then, assume some routine tiles WILL leak through.
  */
-export function looksLikeRoutine(p: RawHookPayload, slugs: ReadonlySet<string>): boolean {
+/** Shorter than this, a prompt is too generic to match against saved text. */
+const MIN_PROMPT_MATCH = 40;
+/** How much of each side is compared. Long enough to be unique, short enough to survive edits at the end. */
+const PROMPT_HEAD = 200;
+
+export function looksLikeRoutine(
+  p: RawHookPayload,
+  slugs: ReadonlySet<string>,
+  prompts: readonly string[] = [],
+): boolean {
   if (p.cwd && p.cwd.includes('/Documents/Claude/Scheduled/')) return true;
-  if (slugs.size === 0) return false;
-  const text = (p.prompt ?? '').toLowerCase();
-  if (!text) return false;
+  const raw = p.prompt ?? '';
+  if (!raw) return false;
+  const text = raw.toLowerCase();
   for (const slug of slugs) {
     // Match the slug as words ("daily briefing") or verbatim ("daily-briefing").
     if (text.includes(slug) || text.includes(slug.replace(/-/g, ' '))) return true;
+  }
+  const norm = normalisePrompt(raw);
+  if (norm.length < MIN_PROMPT_MATCH) return false;
+  const head = norm.slice(0, PROMPT_HEAD);
+  for (const saved of prompts) {
+    if (saved.length < MIN_PROMPT_MATCH) continue;
+    // Either the run's prompt is the saved text (possibly trimmed), or the
+    // saved text arrives wrapped inside a longer prompt.
+    if (saved.includes(head) || norm.includes(saved.slice(0, PROMPT_HEAD))) return true;
   }
   return false;
 }
@@ -198,7 +228,7 @@ export function adaptHookPayload(p: RawHookPayload, opts: AdaptOptions = {}): Ad
   if (!p.session_id) return { ok: false, reason: 'no_session_id' };
 
   const slugs = opts.routineSlugs ?? new Set<string>();
-  if (opts.hideRoutines && looksLikeRoutine(p, slugs)) {
+  if (opts.hideRoutines && looksLikeRoutine(p, slugs, opts.routinePrompts)) {
     return { ok: false, reason: 'filtered_routine' };
   }
 

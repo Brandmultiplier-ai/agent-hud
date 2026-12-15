@@ -25,9 +25,14 @@ import { timingSafeEqual } from 'node:crypto';
 
 import { adaptHookPayload, type RawHookPayload } from './hook-adapter.js';
 import { readAiTitle } from './transcript.js';
+import type { RoutineIndex } from './routines.js';
 import type { ThreadEvent } from '../shared/types.js';
 
 const MAX_BODY_BYTES = 2_000_000;
+/** How often the routines folder is re-read. */
+const ROUTINE_RELOAD_MS = 60_000;
+/** Routine sessions remembered at once. Far above a day's runs; bounds memory. */
+const MAX_ROUTINE_SESSIONS = 2_000;
 
 export type IngestStats = {
   accepted: number;
@@ -50,7 +55,19 @@ export type IngestOptions = {
   secret: string;
   hideRoutines: boolean;
   routineSlugs: ReadonlySet<string>;
+  /** Saved routine prompts, normalised. See routines.ts. */
+  routinePrompts?: readonly string[];
+  /**
+   * Re-reads the routines folder, so a routine added while the HUD runs is
+   * recognised without a restart. Called at most once a minute.
+   */
+  reloadRoutines?: () => RoutineIndex;
   onEvent: (event: ThreadEvent) => void;
+  /**
+   * A run was recognised as a routine. Any tile it already built (from an
+   * event that arrived ahead of its prompt) should go.
+   */
+  onRoutineSession?: (sessionId: string) => void;
   onLog?: (line: string) => void;
 };
 
@@ -74,7 +91,39 @@ export class IngestServer {
   private server: Server | undefined;
   readonly stats: IngestStats = { accepted: 0, ignored: 0, filtered: 0, rejected: 0 };
 
-  constructor(private opts: IngestOptions) {}
+  /** Sessions already identified as routines. Every later event from one is dropped. */
+  private routineSessions = new Set<string>();
+  private routineSlugs: ReadonlySet<string>;
+  private routinePrompts: readonly string[];
+  private routinesLoadedAt = Date.now();
+
+  constructor(private opts: IngestOptions) {
+    this.routineSlugs = opts.routineSlugs;
+    this.routinePrompts = opts.routinePrompts ?? [];
+  }
+
+  private refreshRoutines(): void {
+    if (!this.opts.reloadRoutines) return;
+    if (Date.now() - this.routinesLoadedAt < ROUTINE_RELOAD_MS) return;
+    this.routinesLoadedAt = Date.now();
+    try {
+      const next = this.opts.reloadRoutines();
+      this.routineSlugs = next.slugs;
+      this.routinePrompts = next.prompts;
+    } catch {
+      // Keep the last good list. A folder that fails to read once is no
+      // reason to start letting routines through.
+    }
+  }
+
+  private rememberRoutine(sessionId: string): void {
+    this.routineSessions.add(sessionId);
+    // A Set keeps insertion order, so the oldest entry is first.
+    if (this.routineSessions.size > MAX_ROUTINE_SESSIONS) {
+      const oldest = this.routineSessions.values().next().value;
+      if (oldest !== undefined) this.routineSessions.delete(oldest);
+    }
+  }
 
   /**
    * Titles are looked up at most once per session until one is found.
@@ -204,16 +253,38 @@ export class IngestServer {
       const aiTitle =
         headerValue(req.headers['x-claude-title']) ?? this.resolveTitle(payload);
 
+      // A run already recognised as a routine stays recognised. Only its
+      // first event carries the prompt; its tool calls and its finish do not,
+      // and each of them would otherwise build the tile on its own.
+      const sid = payload.session_id;
+      if (this.opts.hideRoutines && sid && this.routineSessions.has(sid)) {
+        this.stats.filtered += 1;
+        return;
+      }
+
+      if (this.opts.hideRoutines) this.refreshRoutines();
       const result = adaptHookPayload(payload, {
         hideRoutines: this.opts.hideRoutines,
-        routineSlugs: this.opts.routineSlugs,
+        routineSlugs: this.routineSlugs,
+        routinePrompts: this.routinePrompts,
         appSessionId,
         aiTitle,
       });
 
       if (!result.ok) {
-        if (result.reason === 'filtered_routine') this.stats.filtered += 1;
-        else this.stats.ignored += 1;
+        if (result.reason === 'filtered_routine') {
+          this.stats.filtered += 1;
+          if (sid) {
+            this.rememberRoutine(sid);
+            try {
+              this.opts.onRoutineSession?.(sid);
+            } catch (err) {
+              this.log(`routine cleanup failed: ${err instanceof Error ? err.message : String(err)}`);
+            }
+          }
+        } else {
+          this.stats.ignored += 1;
+        }
         return;
       }
 

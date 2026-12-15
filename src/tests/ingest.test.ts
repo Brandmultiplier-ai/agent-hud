@@ -245,6 +245,60 @@ test('a thread the operator started is untouched by the routine memory', async (
   );
 });
 
+test('a run that says nobody is present is hidden, whatever its prompt', async () => {
+  // Values verified 2026-12-15 against a real scheduled run.
+  const recognised: string[] = [];
+  await withServer(
+    async (base, events, server) => {
+      const unattended = { ...AUTH, 'x-claude-attended': '0', 'x-claude-entrypoint': 'remote_trigger' };
+      await post(base, { hook_event_name: 'UserPromptSubmit', session_id: SID, cwd: '/home/claude',
+        prompt: 'You are the production line crew for Chris Rubin.' }, unattended);
+      await post(base, { hook_event_name: 'Stop', session_id: SID, cwd: '/home/claude' }, unattended);
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(events.length, 0);
+      assert.equal(server.stats.filtered, 2);
+      assert.deepEqual(recognised, [SID], 'reported once, so any early tile is removed');
+    },
+    { hideRoutines: true, onRoutineSession: (sid) => recognised.push(sid) },
+  );
+});
+
+test('either marker alone is enough', async () => {
+  await withServer(
+    async (base, events) => {
+      await post(base, { hook_event_name: 'Stop', session_id: 'a', cwd: '/home/claude' }, { ...AUTH, 'x-claude-attended': '0' });
+      await post(base, { hook_event_name: 'Stop', session_id: 'b', cwd: '/home/claude' }, { ...AUTH, 'x-claude-entrypoint': 'remote_trigger' });
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(events.length, 0);
+    },
+    { hideRoutines: true },
+  );
+});
+
+test('a thread the operator is in, or one from an older plugin, still shows', async () => {
+  await withServer(
+    async (base, events) => {
+      await post(base, { hook_event_name: 'Stop', session_id: 'attended', cwd: '/home/claude' },
+        { ...AUTH, 'x-claude-attended': '1', 'x-claude-entrypoint': 'remote_desktop' });
+      // An older plugin, or a variable the session does not set, arrives unsubstituted.
+      await post(base, { hook_event_name: 'Stop', session_id: 'old-plugin', cwd: '/home/claude' },
+        { ...AUTH, 'x-claude-attended': '${CLAUDE_CODE_SESSION_ATTENDED}' });
+      await post(base, { hook_event_name: 'Stop', session_id: 'no-header', cwd: '/home/claude' }, AUTH);
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(events.length, 3);
+    },
+    { hideRoutines: true },
+  );
+});
+
+test('with routine hiding off, unattended runs show like any other', async () => {
+  await withServer(async (base, events) => {
+    await post(base, { hook_event_name: 'Stop', session_id: SID, cwd: '/home/claude' }, { ...AUTH, 'x-claude-attended': '0' });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(events.length, 1);
+  });
+});
+
 test('end to end: a full session arrives over HTTP and lands as one DONE tile', async () => {
   await withServer(async (base, events) => {
     const engine = new StateEngine();

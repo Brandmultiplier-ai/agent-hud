@@ -253,6 +253,27 @@ export class IngestServer {
       const aiTitle =
         headerValue(req.headers['x-claude-title']) ?? this.resolveTitle(payload);
 
+      // The surest signal, when the plugin sends it: the session says nobody
+      // is present. Verified 2026-12-15 against a real scheduled run
+      // (ATTENDED=0, ENTRYPOINT=remote_trigger) and an attended thread (1,
+      // remote_desktop). Absent headers (older plugin, local sessions) fall
+      // through to the heuristics below.
+      const unattended =
+        headerValue(req.headers['x-claude-attended']) === '0' ||
+        headerValue(req.headers['x-claude-entrypoint']) === 'remote_trigger';
+      if (this.opts.hideRoutines && unattended && payload.session_id) {
+        this.stats.filtered += 1;
+        if (!this.routineSessions.has(payload.session_id)) {
+          this.rememberRoutine(payload.session_id);
+          try {
+            this.opts.onRoutineSession?.(payload.session_id);
+          } catch (err) {
+            this.log(`routine cleanup failed: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }
+        return;
+      }
+
       // A run already recognised as a routine stays recognised. Only its
       // first event carries the prompt; its tool calls and its finish do not,
       // and each of them would otherwise build the tile on its own.

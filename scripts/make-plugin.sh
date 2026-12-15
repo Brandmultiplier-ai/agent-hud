@@ -30,7 +30,7 @@ cat > "$BUILD/.claude-plugin/plugin.json" <<JSON
 {
   "name": "agent-hud-live",
   "description": "Reports thread status to your Agent HUD so you can see at a glance which threads need you and which are done. Clicking a tile opens that thread. Sends only status events and the thread name, never conversation content.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": { "name": "Agent HUD" }
 }
 JSON
@@ -66,8 +66,18 @@ for event in EVENTS:
             # headers, NOT in the url. This is what lets clicking a tile open
             # the actual thread instead of just focusing the app.
             "X-Claude-Session": "${CLAUDE_CODE_REMOTE_SESSION_ID}",
+            # Whether a person is present. Verified 2026-12-15 with a one-off
+            # scheduled task: a scheduled run has ATTENDED=0 and ENTRYPOINT=
+            # remote_trigger; a thread CR is in has 1 and remote_desktop. The
+            # HUD hides unattended runs: CR tracks only threads he started.
+            "X-Claude-Attended": "${CLAUDE_CODE_SESSION_ATTENDED}",
+            "X-Claude-Entrypoint": "${CLAUDE_CODE_ENTRYPOINT}",
         },
-        "allowedEnvVars": ["CLAUDE_CODE_REMOTE_SESSION_ID"],
+        "allowedEnvVars": [
+            "CLAUDE_CODE_REMOTE_SESSION_ID",
+            "CLAUDE_CODE_SESSION_ATTENDED",
+            "CLAUDE_CODE_ENTRYPOINT",
+        ],
     }
     entry = {"hooks": [handler]}
     if event in MATCHED:

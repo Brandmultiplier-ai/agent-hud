@@ -4,6 +4,48 @@
 
 ---
 
+## CHANGED 2026-12-15 (later) — hide every unattended run, by marker
+
+The 12-15 fix did not catch CR's two leaking examples ("You are the
+production line crew…", "You are filing Chris Rubin's recent meetings into
+Notion"). They are **cloud scheduled tasks on his Claude account**, not
+Cowork routines: their prompts live on Anthropic's servers, never in
+`~/Documents/Claude/Scheduled`, so no slug or saved-prompt match could see
+them.
+
+**Verified marker.** A one-off scheduled task (`trig_01EJhGrnMWpDG4puYUds1oaf`,
+fired 23:20Z, session `cse_01Kc65Nky6hWZzmL65WCu5DL`, now self-disabled)
+printed its environment: `CLAUDE_CODE_SESSION_ATTENDED=0`,
+`CLAUDE_CODE_ENTRYPOINT=remote_trigger`. An attended cloud session has `1` and
+`remote_desktop`. The run's server record also says `origin:
+scheduled_trigger`, which confirms the reading.
+
+**Changed:**
+
+- The plugin (now v1.2.0) sends both as `X-Claude-Attended` and
+  `X-Claude-Entrypoint`, through `allowedEnvVars`: the same mechanism that
+  already carries `X-Claude-Session`.
+- `IngestServer` hides a run when either says unattended, remembers the
+  session, and removes any tile it built. Missing or unsubstituted headers
+  (older plugin, local sessions) fall back to the heuristics, unchanged.
+- **Needs the plugin reinstalled** via the card route below. Until then the
+  HUD behaves exactly as before.
+
+The `permission_mode` lead from the earlier entry is dead: CR's cloud
+scheduled tasks run in `auto`, the same as his own threads.
+
+### ASSUMPTIONS I MADE
+
+1. **Every scheduled run sets these two variables the same way.** Verified
+   on one fresh-session run. A scheduled task bound to an existing session
+   (`persist_session`) wakes a session that may have been attended, so it
+   may still show. CR has at least one of those (the second-brain watchdog,
+   currently disabled).
+2. **Phone-started threads count as attended.** Not tested. If one goes
+   missing, this is the first thing to check.
+
+---
+
 ## CHANGED 2026-12-15 — routine filter stops leaking; Clear done button
 
 CR: the grid is cluttered with recurring and scheduled tasks; show only

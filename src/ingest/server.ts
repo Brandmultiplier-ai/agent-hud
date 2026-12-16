@@ -254,13 +254,17 @@ export class IngestServer {
         headerValue(req.headers['x-claude-title']) ?? this.resolveTitle(payload);
 
       // The surest signal, when the plugin sends it: the session says nobody
-      // is present. Verified 2026-12-15 against a real scheduled run
-      // (ATTENDED=0, ENTRYPOINT=remote_trigger) and an attended thread (1,
-      // remote_desktop). Absent headers (older plugin, local sessions) fall
-      // through to the heuristics below.
+      // is present. Verified 2026-12-15/16 against real runs: a cloud
+      // scheduled task has ENTRYPOINT=remote_trigger (ATTENDED=0); a Cowork
+      // scheduled task has remote_cowork_trigger (and does NOT set
+      // ATTENDED=0). Threads CR is in have remote_desktop or remote_cowork.
+      // So any entrypoint ending in "_trigger" means a scheduled run.
+      // Absent headers (older plugin, local sessions) fall through to the
+      // heuristics below.
+      const entrypoint = headerValue(req.headers['x-claude-entrypoint']);
       const unattended =
         headerValue(req.headers['x-claude-attended']) === '0' ||
-        headerValue(req.headers['x-claude-entrypoint']) === 'remote_trigger';
+        (entrypoint !== undefined && /_trigger$/.test(entrypoint));
       if (this.opts.hideRoutines && unattended && payload.session_id) {
         this.stats.filtered += 1;
         if (!this.routineSessions.has(payload.session_id)) {

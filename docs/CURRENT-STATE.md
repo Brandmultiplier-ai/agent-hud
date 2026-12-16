@@ -1,6 +1,30 @@
-# Where things stand — 2026-12-15
+# Where things stand — 2026-12-16
 
 **Read this first.** It is the fastest way to know what works, what is broken, and what to try next.
+
+---
+
+## CHANGED 2026-12-16 — Cowork scheduled tasks have their own marker
+
+The 12-15 marker filter still let the Production Line crew and the meetings
+filer through (health showed `filtered: 0`). Both build and plugin were
+verified current (server.js has the header check; plugin 1.2.0 sends both
+headers). The cause: those tasks run as **Cowork** scheduled tasks, and the
+real run's init event (session `cse_01Kc65NkqRb2KFooLRJXTFsu`, 01:21Z) shows
+`entrypoint: remote_cowork_trigger`. The probe task was a plain cloud task,
+hence `remote_trigger`. A Cowork run evidently does not set ATTENDED=0
+either. An interactive Cowork thread reports `ATTENDED=1`,
+`ENTRYPOINT=remote_cowork`.
+
+**Changed:** `IngestServer` treats any entrypoint ending in `_trigger` as a
+scheduled run. HUD-only change: no plugin reinstall.
+
+### ASSUMPTIONS I MADE
+
+1. **Every Cowork scheduled task reports `remote_cowork_trigger`.** Seen on
+   one Production Line run; the meetings filer is assumed to match.
+2. **No thread CR starts has an entrypoint ending in `_trigger`.** His cloud
+   and Cowork threads show `remote_desktop` and `remote_cowork`.
 
 ---
 

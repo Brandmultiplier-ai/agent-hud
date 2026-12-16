@@ -268,6 +268,9 @@ test('either marker alone is enough', async () => {
     async (base, events) => {
       await post(base, { hook_event_name: 'Stop', session_id: 'a', cwd: '/home/claude' }, { ...AUTH, 'x-claude-attended': '0' });
       await post(base, { hook_event_name: 'Stop', session_id: 'b', cwd: '/home/claude' }, { ...AUTH, 'x-claude-entrypoint': 'remote_trigger' });
+      // A Cowork scheduled task: its own entrypoint, and ATTENDED is not 0.
+      await post(base, { hook_event_name: 'Stop', session_id: 'c', cwd: '/home/claude' },
+        { ...AUTH, 'x-claude-attended': '1', 'x-claude-entrypoint': 'remote_cowork_trigger' });
       await new Promise((r) => setTimeout(r, 50));
       assert.equal(events.length, 0);
     },
@@ -280,12 +283,14 @@ test('a thread the operator is in, or one from an older plugin, still shows', as
     async (base, events) => {
       await post(base, { hook_event_name: 'Stop', session_id: 'attended', cwd: '/home/claude' },
         { ...AUTH, 'x-claude-attended': '1', 'x-claude-entrypoint': 'remote_desktop' });
+      await post(base, { hook_event_name: 'Stop', session_id: 'cowork-thread', cwd: '/home/claude' },
+        { ...AUTH, 'x-claude-attended': '1', 'x-claude-entrypoint': 'remote_cowork' });
       // An older plugin, or a variable the session does not set, arrives unsubstituted.
       await post(base, { hook_event_name: 'Stop', session_id: 'old-plugin', cwd: '/home/claude' },
         { ...AUTH, 'x-claude-attended': '${CLAUDE_CODE_SESSION_ATTENDED}' });
       await post(base, { hook_event_name: 'Stop', session_id: 'no-header', cwd: '/home/claude' }, AUTH);
       await new Promise((r) => setTimeout(r, 50));
-      assert.equal(events.length, 3);
+      assert.equal(events.length, 4);
     },
     { hideRoutines: true },
   );

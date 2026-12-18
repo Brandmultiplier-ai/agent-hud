@@ -1,6 +1,34 @@
-# Where things stand — 2026-12-16
+# Where things stand — 2026-12-18
 
 **Read this first.** It is the fastest way to know what works, what is broken, and what to try next.
+
+---
+
+## CHANGED 2026-12-18 — chats can't be clicked open; tile titles cleaned
+
+49 of 169 cloud tiles opened only the "name copied" fallback. They are
+**Claude chats** with the Mac connected (link `claude.ai/chat/<uuid>`,
+`CLAUDE_CODE_SESSION_ORIGIN=claude_ai_chat`, entrypoint `remote_cowork`). In
+them `CLAUDE_CODE_REMOTE_SESSION_ID` is unset, `CLAUDE_CODE_SESSION_ID` is
+Claude Code's internal UUID (not the chat id), and the chat id appears in no
+env var and no file under `~/.claude`, `/etc` or `/proc/1/environ`. So the
+HUD cannot address a chat from outside.
+
+**Changed:** the click message for a tile with no app id now says chats
+can't be opened directly, instead of blaming timing. Tile titles strip
+`<system-reminder>` blocks the app prepends to chat prompts.
+
+**Also on the Mac (no code):** the Cowork plugin syncs into local Claude Code
+too, where Claude Code blocks it (Tailscale's address is private). CR ran
+`claude plugin disable agent-hud-live@synced` and disabled the old
+`@local-desktop-app-uploads` copy. Local sessions report via loopback hooks.
+
+### ASSUMPTIONS I MADE
+
+1. **Every no-id cloud tile is a chat.** Checked on one; the message says
+   "chats" on that basis.
+2. **Disabling the synced plugin locally leaves Cowork alone.** CR reported it
+   worked; a later Cowork tile confirms it.
 
 ---
 

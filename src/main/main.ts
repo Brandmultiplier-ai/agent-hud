@@ -373,6 +373,11 @@ ipcMain.handle('hud:jump', async (_e, threadId: string) => {
     };
   }
 
+  // No app id. Verified 2026-12-18: these are almost always Claude CHATS
+  // (claude.ai/chat/<uuid>, session origin claude_ai_chat), which run the
+  // plugin but expose neither CLAUDE_CODE_REMOTE_SESSION_ID nor their chat
+  // id anywhere in the session (env and config searched). There is no way to
+  // address them from outside, so say so instead of blaming timing.
   clipboard.writeText(t.title);
   try {
     await shell.openExternal('claude://');
@@ -381,7 +386,7 @@ ipcMain.handle('hud:jump', async (_e, threadId: string) => {
   }
   return {
     ok: true,
-    message: 'Claude is in front and the name is copied — this thread started before direct opening was set up.',
+    message: 'Chats can’t be opened directly. Claude is in front and the name is copied — search for it in the sidebar.',
   };
 });
 

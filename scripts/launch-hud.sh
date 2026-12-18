@@ -5,7 +5,7 @@
 # This copy lives outside the project on purpose, so the login item keeps
 # working even if the project folder is renamed or temporarily missing.
 
-export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.local/bin:$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 # Where the project lives. Recorded by scripts/move-to-new-mac.sh, because this
 # copy runs from ~/.agent-hud and can't find the project relative to itself.

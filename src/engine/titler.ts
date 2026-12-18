@@ -20,6 +20,55 @@
 //   3. CHEAP AND BOUNDED. Smallest model, short output, hard timeout.
 
 import { execFile } from 'node:child_process';
+import { accessSync, constants } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, join } from 'node:path';
+
+/**
+ * Where the `claude` command lives. Found 2026-12-18: titling had been failing
+ * silently because the HUD starts with a short PATH (launch-hud.sh, launchd)
+ * and the current Claude Code installer puts `claude` in ~/.local/bin, which
+ * was not on it. Every tile then kept its raw prompt. So look in PATH and in
+ * the installer's known homes, and remember the answer.
+ */
+let claudePath: string | null | undefined;
+export function findClaude(): string | undefined {
+  if (claudePath !== undefined) return claudePath ?? undefined;
+  const home = homedir();
+  const dirs = [
+    ...(process.env.PATH ?? '').split(delimiter),
+    join(home, '.local', 'bin'),
+    join(home, '.claude', 'local'),
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+  ].filter(Boolean);
+  for (const d of dirs) {
+    const candidate = join(d, 'claude');
+    try {
+      accessSync(candidate, constants.X_OK);
+      claudePath = candidate;
+      return candidate;
+    } catch {
+      // not here
+    }
+  }
+  claudePath = null;
+  return undefined;
+}
+
+/** Failures used to vanish. Each distinct one is now logged once. */
+let report: (line: string) => void = () => {};
+const reported = new Set<string>();
+export function setTitlerLogger(fn: (line: string) => void): void {
+  report = fn;
+}
+function fail(reason: string): undefined {
+  if (!reported.has(reason)) {
+    reported.add(reason);
+    report(`titling failed: ${reason}`);
+  }
+  return undefined;
+}
 
 const TIMEOUT_MS = 30_000;
 const MAX_TITLE_CHARS = 60;
@@ -65,13 +114,19 @@ export function generateTitle(promptText: string): Promise<string | undefined> {
   const prompt = promptText.replace(/\s+/g, ' ').trim().slice(0, 1000);
   if (!prompt) return Promise.resolve(undefined);
 
+  const bin = findClaude();
+  if (!bin) return Promise.resolve(fail('the claude command was not found on this Mac'));
+
   return new Promise((resolve) => {
     const child = execFile(
-      'claude',
+      bin,
       ['-p', INSTRUCTION + prompt, '--model', MODEL],
       { timeout: TIMEOUT_MS, maxBuffer: 1024 * 64 },
       (err, stdout) => {
-        if (err) return resolve(undefined);
+        if (err) {
+          const why = (err as NodeJS.ErrnoException).code ?? (err.killed ? 'timed out' : 'non-zero exit');
+          return resolve(fail(`claude exited (${String(why)})`));
+        }
         resolve(clean(stdout));
       },
     );

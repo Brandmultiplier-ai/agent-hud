@@ -13,7 +13,7 @@ import { loadConfig, saveConfig, STATE_PATH, LOG_PATH, type HudConfig } from '..
 import { StateEngine } from '../engine/state-engine.js';
 import { loadSnapshot, saveSnapshot } from '../engine/persistence.js';
 import { project } from '../engine/project.js';
-import { TitleQueue } from '../engine/titler.js';
+import { TitleQueue, findClaude, setTitlerLogger } from '../engine/titler.js';
 import { IngestServer } from '../ingest/server.js';
 import { checkAddress, describeAddress } from './address.js';
 import { loadRoutines } from '../ingest/routines.js';
@@ -132,6 +132,8 @@ function notifyIfNeeded(threadId: string): void {
  * Cowork thread. Local sessions get a genuine title from their transcript and
  * are skipped, so no cost is incurred for them.
  */
+setTitlerLogger(log);
+log(`titling uses: ${findClaude() ?? 'NOT FOUND'}`);
 const titles = new TitleQueue((threadId, title) => {
   if (engine.setGeneratedTitle(threadId, title)) {
     scheduleSave();

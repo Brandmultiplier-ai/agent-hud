@@ -218,6 +218,25 @@ export function looksLikeRoutine(
   return false;
 }
 
+/**
+ * The operator's own words, without context the Claude app adds to a prompt.
+ *
+ * Seen 2026-12-18: Cowork threads with CR's Mac connected arrive with the
+ * prompt wrapped in `<system-reminder>…</system-reminder>` blocks ("This
+ * session can reach the connected device", "Context the user's app attached
+ * to this message"), and 49 tiles were named after that text. Strip every
+ * such block; an unclosed one runs to the end. Nothing left means no prompt
+ * title, so the tile falls back to the app's own name or a placeholder.
+ */
+export function promptForTitle(prompt: string | undefined): string | undefined {
+  if (!prompt) return undefined;
+  const cleaned = prompt
+    .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, ' ')
+    .replace(/<system-reminder>[\s\S]*$/, ' ')
+    .trim();
+  return cleaned || undefined;
+}
+
 export function adaptHookPayload(p: RawHookPayload, opts: AdaptOptions = {}): AdaptResult {
   const kind = kindFor(p);
   if (!kind) return { ok: false, reason: 'unknown_event' };
@@ -249,7 +268,7 @@ export function adaptHookPayload(p: RawHookPayload, opts: AdaptOptions = {}): Ad
     kind,
     detail: {
       activity: activityFor(kind, p),
-      promptText: p.prompt,
+      promptText: promptForTitle(p.prompt),
       finalMessage: firstLine(p.last_assistant_message),
       // The captured `error` string is already plain language
       // ("File does not exist…"), so the HUD never invents error copy

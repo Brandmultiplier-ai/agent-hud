@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { adaptHookPayload, looksLikeRoutine, sourceForCwd } from '../ingest/hook-adapter.js';
+import { adaptHookPayload, looksLikeRoutine, promptForTitle, sourceForCwd } from '../ingest/hook-adapter.js';
 import type { RawHookPayload } from '../ingest/hook-adapter.js';
 import { StateEngine } from '../engine/state-engine.js';
 
@@ -253,4 +253,19 @@ test('a subagent must not inherit its parent’s title', () => {
   );
   assert.equal(child.ok && child.event.threadId, 'agent-1');
   assert.equal(child.ok && child.event.detail.aiTitle, undefined);
+});
+
+test('context the Claude app adds to a prompt never becomes the tile title', () => {
+  const wrapped =
+    '<system-reminder>This session can reach the connected device.</system-reminder>\n' +
+    '<system-reminder>Context the user\'s app attached to this message:\nfoo</system-reminder>\n' +
+    'Draft the Rosedale launch email';
+  assert.equal(promptForTitle(wrapped), 'Draft the Rosedale launch email');
+  // Nothing but app context: no prompt title at all, so a better name wins.
+  assert.equal(promptForTitle('<system-reminder>Context only</system-reminder>'), undefined);
+  // An unclosed block is dropped to the end rather than shown.
+  assert.equal(promptForTitle('Fix the HUD <system-reminder>cut off'), 'Fix the HUD');
+  assert.equal(promptForTitle('Plain prompt'), 'Plain prompt');
+  const r = adapt({ hook_event_name: 'UserPromptSubmit', session_id: SID, prompt: wrapped });
+  assert.equal(r.ok && r.event.detail.promptText, 'Draft the Rosedale launch email');
 });

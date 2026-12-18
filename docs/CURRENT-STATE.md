@@ -23,6 +23,13 @@ to bring-forward-and-copy, and hud.log says why (`chat lookup for …`).
 
 Test without clicking: `bash scripts/find-chat.sh "first words of a chat"`.
 
+**Fixed same day:** the first version opened the wrong chat. A new chat is
+not in the store for a while; meanwhile its words existed only as a mention
+13,885 bytes into another chat, and any-distance matching took it and cached
+it. Now a hit counts only within 3,000 bytes of a chat's header (the right
+chat's first message was 228 bytes in), the closest wins, and the cache field
+was renamed (`chatId`) so wrong cached answers are dropped.
+
 ### ASSUMPTIONS I MADE
 
 1. **The store layout holds for every chat.** Read from one chat's records.

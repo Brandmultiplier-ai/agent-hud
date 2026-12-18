@@ -384,8 +384,8 @@ export class StateEngine {
   /** Remember a chat's number once a lookup finds it, so the next click is instant. */
   setChatUuid(threadId: string, uuid: string): boolean {
     const t = this.threads.get(threadId);
-    if (!t || t.chatUuid === uuid) return false;
-    t.chatUuid = uuid;
+    if (!t || t.chatId === uuid) return false;
+    t.chatId = uuid;
     return true;
   }
 

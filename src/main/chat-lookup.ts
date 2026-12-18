@@ -34,8 +34,14 @@ export const DEFAULT_STORE = join(
 const NEEDLE_CHARS = 48;
 /** Shorter than this, a first message is too generic to identify a chat. */
 const MIN_NEEDLE_CHARS = 12;
-/** A message belongs to the record before it only if that record is this close. */
-const MAX_RECORD_DISTANCE = 4_000_000;
+/**
+ * A chat's FIRST message sits right after its record's header: 228 bytes in
+ * the one measured on 2026-12-18. The same words deeper inside another chat
+ * (a quote, a mention) were 13,885 bytes in, and the first version of this
+ * lookup, which accepted any distance, opened that wrong chat. So only a hit
+ * this close to a header counts, and the closest one wins.
+ */
+const MAX_RECORD_DISTANCE = 3_000;
 const MAX_FILE_BYTES = 60_000_000;
 const MAX_TOTAL_BYTES = 600_000_000;
 
@@ -121,7 +127,7 @@ export async function findChatByPrompt(
   if (!needle) return { why: 'no first message long enough to search for' };
 
   const forms = encodings(needle);
-  const votes = new Map<string, number>();
+  const closest = new Map<string, number>();
   let scanned = 0;
   let textHits = 0;
 
@@ -159,18 +165,23 @@ export async function findChatByPrompt(
         if (r.at < hit) owner = r;
         else break;
       }
-      if (owner && hit - owner.at <= MAX_RECORD_DISTANCE) {
-        votes.set(owner.uuid, (votes.get(owner.uuid) ?? 0) + 1);
+      const gap = owner ? hit - owner.at : Infinity;
+      if (owner && gap <= MAX_RECORD_DISTANCE) {
+        closest.set(owner.uuid, Math.min(gap, closest.get(owner.uuid) ?? Infinity));
       }
     }
   }
 
   if (!textHits) return { why: `first message not found in the Claude app's store ("${needle.slice(0, 20)}…")` };
-  const ranked = [...votes.entries()].sort((a, b) => b[1] - a[1]);
+  const ranked = [...closest.entries()].sort((a, b) => a[1] - b[1]);
   const [best, second] = ranked;
-  if (!best) return { why: 'first message found, but not inside any chat record' };
-  if (second && best[1] === second[1]) {
-    return { why: `first message matches ${ranked.length} chats equally; not guessing` };
+  if (!best) {
+    // Typically a chat so new the app has not saved it yet: its words exist
+    // only as a mention elsewhere. Say so; the next click tries again.
+    return { why: `first message found ${textHits}x, but not at the start of any chat (not saved yet?)` };
   }
-  return { uuid: best[0], why: `matched (${best[1]} of ${textHits} hits)` };
+  if (second && best[1] === second[1]) {
+    return { why: `first message opens ${ranked.length} chats equally; not guessing` };
+  }
+  return { uuid: best[0], why: `matched (${best[1]} bytes from its chat's start, ${textHits} hits)` };
 }

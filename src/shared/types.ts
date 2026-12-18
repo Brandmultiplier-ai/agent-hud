@@ -150,8 +150,12 @@ export type Thread = {
    * the Claude app's local store. See src/main/chat-lookup.ts.
    */
   firstPrompt?: string;
-  /** A chat's number (claude.ai/chat/<uuid>), once found. Cached per thread. */
-  chatUuid?: string;
+  /**
+   * A chat's number (claude.ai/chat/<uuid>), once found. Cached per thread.
+   * Renamed from `chatUuid` on 2026-12-18 so answers cached by the first,
+   * wrong-chat version of the lookup are ignored.
+   */
+  chatId?: string;
   /** Task list state, if the thread uses one. */
   tasks: { created: string[]; completed: string[]; lastLabel?: string };
   /** Tool calls completed this turn — the honest step counter. */

@@ -382,7 +382,7 @@ ipcMain.handle('hud:jump', async (_e, threadId: string) => {
   // A chat: no app id, but its first message can be found in the Claude
   // app's local store. See chat-lookup.ts. Cached once found.
   if (t.source === 'cowork-hook') {
-    let uuid = t.chatUuid;
+    let uuid = t.chatId;
     if (!uuid) {
       // Older tiles have no stored first message; their prompt-derived title
       // will do, minus any app context. A title made of nothing but app

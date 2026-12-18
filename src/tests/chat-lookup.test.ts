@@ -14,10 +14,11 @@ const A = '9c1da000-fdf4-3a70-952b-67c8f5f794d5';
 const B = '1b2c3d4e-0000-3a70-952b-67c8f5f79400';
 const PROMPT = 'Draft the Rosedale launch email for Thursday';
 
-function record(uuid: string, text: string, wide: boolean): Buffer {
+function record(uuid: string, text: string, wide: boolean, depth = 0): Buffer {
   return Buffer.concat([
     Buffer.from('\x00\x01junk"\x10conversationUuid"$', 'latin1'),
     Buffer.from(uuid, 'latin1'),
+    Buffer.alloc(depth, 0x2e),
     Buffer.from('"\x0cmessageCount\x49\x04"\x06sender"\x05human"\x04text', 'latin1'),
     wide ? Buffer.from('c' + text, 'utf16le') : Buffer.from('"' + text, 'latin1'),
     Buffer.from('\x00\x00tail', 'latin1'),
@@ -43,12 +44,17 @@ test('finds a chat from its first message, in either string width', async () => 
   }
 });
 
-test('the chat that holds the message wins over one that quotes it once', async () => {
-  const dir = store({
-    '000001.log': Buffer.concat([record(A, PROMPT, false), record(A, PROMPT, true)]),
-    '000002.ldb': record(B, 'he said: ' + PROMPT, false),
-  });
-  assert.equal((await findChatByPrompt(PROMPT, dir)).uuid, A);
+test('the same words deep inside another chat never win: the 2026-12-18 wrong-chat bug', async () => {
+  // Measured: the right chat had the words 228 bytes after its header; the
+  // wrong one, 13,885 bytes in. Before the right chat is saved, only the
+  // wrong one exists, and the lookup must decline rather than open it.
+  const wrongOnly = store({ '000001.log': record(B, PROMPT, false, 13_885) });
+  const early = await findChatByPrompt(PROMPT, wrongOnly);
+  assert.equal(early.uuid, undefined);
+  assert.match(early.why, /not saved yet/);
+
+  const both = store({ '000001.log': Buffer.concat([record(B, PROMPT, false, 13_885), record(A, PROMPT, false, 200)]) });
+  assert.equal((await findChatByPrompt(PROMPT, both)).uuid, A);
 });
 
 test('a tie between chats is not guessed', async () => {

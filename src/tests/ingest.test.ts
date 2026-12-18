@@ -356,3 +356,20 @@ test('an unsubstituted placeholder is ignored rather than stored as an id', asyn
     assert.equal(events[0]!.detail.appSessionId, undefined);
   });
 });
+
+test("the HUD's own naming runs never become tiles, even with routine hiding off", async () => {
+  const removed: string[] = [];
+  await withServer(
+    async (base, events) => {
+      await post(base, { hook_event_name: 'UserPromptSubmit', session_id: 'namer', cwd: '/Users/cr',
+        prompt: 'You are labelling a conversation for a dashboard, the way a chat app names a thread' }, AUTH);
+      // Its later events carry no prompt, and must still be dropped.
+      await post(base, { hook_event_name: 'Stop', session_id: 'namer', cwd: '/Users/cr' }, AUTH);
+      await post(base, { hook_event_name: 'UserPromptSubmit', session_id: 'mine', cwd: '/Users/cr', prompt: 'Fix the HUD' }, AUTH);
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(events.length, 1);
+      assert.deepEqual(removed, ['namer']);
+    },
+    { hideRoutines: false, onRoutineSession: (sid) => removed.push(sid) },
+  );
+});

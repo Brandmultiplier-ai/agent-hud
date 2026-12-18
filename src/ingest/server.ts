@@ -24,6 +24,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 
 import { adaptHookPayload, type RawHookPayload } from './hook-adapter.js';
+import { TITLER_MARK } from '../engine/titler.js';
 import { readAiTitle } from './transcript.js';
 import type { RoutineIndex } from './routines.js';
 import type { ThreadEvent } from '../shared/types.js';
@@ -93,6 +94,8 @@ export class IngestServer {
 
   /** Sessions already identified as routines. Every later event from one is dropped. */
   private routineSessions = new Set<string>();
+  /** Sessions that are the HUD's own naming runs. See TITLER_MARK. */
+  private ownSessions = new Set<string>();
   private routineSlugs: ReadonlySet<string>;
   private routinePrompts: readonly string[];
   private routinesLoadedAt = Date.now();
@@ -252,6 +255,27 @@ export class IngestServer {
       // because a Cowork transcript lives inside Anthropic's container.
       const aiTitle =
         headerValue(req.headers['x-claude-title']) ?? this.resolveTitle(payload);
+
+      // The HUD's own naming runs. Always dropped, whatever the settings: a
+      // tile for one would be named, starting another run, and so on.
+      if (payload.session_id) {
+        const own =
+          this.ownSessions.has(payload.session_id) ||
+          (typeof payload.prompt === 'string' && payload.prompt.trimStart().startsWith(TITLER_MARK));
+        if (own) {
+          this.stats.filtered += 1;
+          if (!this.ownSessions.has(payload.session_id)) {
+            this.ownSessions.add(payload.session_id);
+            if (this.ownSessions.size > 2000) this.ownSessions.clear();
+            try {
+              this.opts.onRoutineSession?.(payload.session_id);
+            } catch (err) {
+              this.log(`naming-run cleanup failed: ${err instanceof Error ? err.message : String(err)}`);
+            }
+          }
+          return;
+        }
+      }
 
       // The surest signal, when the plugin sends it: the session says nobody
       // is present. Verified 2026-12-15/16 against real runs: a cloud

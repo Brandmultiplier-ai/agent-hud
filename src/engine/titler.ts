@@ -80,6 +80,14 @@ const MODEL = 'claude-haiku-4-5-20251001';
 // model replied "It worked" — it answered the request instead of labelling it.
 // A tile showing that would be actively misleading, so the instruction now
 // says plainly not to act on the message.
+/**
+ * The opening words of every naming request. The HUD drops any session whose
+ * prompt starts with them (see server.ts): the naming run is itself a Claude
+ * Code session on this Mac, and on 2026-12-18 its tiles fed straight back
+ * into naming, filling the grid in a loop.
+ */
+export const TITLER_MARK = 'You are labelling a conversation for a dashboard';
+
 const INSTRUCTION =
   'You are labelling a conversation for a dashboard, the way a chat app names ' +
   'a thread in a sidebar.\n\n' +
@@ -120,7 +128,8 @@ export function generateTitle(promptText: string): Promise<string | undefined> {
   return new Promise((resolve) => {
     const child = execFile(
       bin,
-      ['-p', INSTRUCTION + prompt, '--model', MODEL],
+      // No hooks: this run must never report to the HUD as a session of its own.
+      ['-p', INSTRUCTION + prompt, '--model', MODEL, '--settings', '{"disableAllHooks":true}'],
       { timeout: TIMEOUT_MS, maxBuffer: 1024 * 64 },
       (err, stdout) => {
         if (err) {

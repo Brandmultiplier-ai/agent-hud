@@ -13,7 +13,7 @@ import { loadConfig, saveConfig, STATE_PATH, LOG_PATH, type HudConfig } from '..
 import { StateEngine } from '../engine/state-engine.js';
 import { loadSnapshot, saveSnapshot } from '../engine/persistence.js';
 import { project } from '../engine/project.js';
-import { TitleQueue, findClaude, setTitlerLogger } from '../engine/titler.js';
+import { TITLER_MARK, TitleQueue, findClaude, setTitlerLogger } from '../engine/titler.js';
 import { findChatByPrompt } from './chat-lookup.js';
 import { promptForTitle } from '../ingest/hook-adapter.js';
 import { IngestServer } from '../ingest/server.js';
@@ -150,6 +150,8 @@ function maybeTitle(threadId: string, ev: ThreadEvent): void {
   if (t.titleFromApp) return titles.skip(threadId);
   const prompt = ev.detail.promptText;
   if (!prompt) return;
+  // Never name a naming run (belt and braces; ingest already drops them).
+  if (prompt.trimStart().startsWith(TITLER_MARK)) return;
   titles.request(threadId, prompt);
 }
 
@@ -432,6 +434,16 @@ app.whenReady().then(async () => {
   if (restored.length) {
     engine.load(restored, new Date().toISOString());
     log(`restored ${restored.length} threads`);
+    // Tiles left by the 2026-12-18 naming loop: the HUD's own naming runs.
+    let purged = 0;
+    for (const t of engine.all()) {
+      const opening = (t.firstPrompt ?? t.title).trimStart();
+      if (opening.startsWith(TITLER_MARK)) {
+        forgetRoutineSession(t.threadId);
+        purged += 1;
+      }
+    }
+    if (purged) log(`removed ${purged} tiles from the HUD's own naming runs`);
     titleRestoredThreads();
   }
 

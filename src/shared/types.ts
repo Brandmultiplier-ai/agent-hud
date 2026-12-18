@@ -144,6 +144,14 @@ export type Thread = {
   cwd?: string;
   /** The Claude app's id for this conversation. Enables real click-to-jump. */
   appSessionId?: string;
+  /**
+   * The operator's first message, app context stripped, capped at 500 chars.
+   * Kept because chats expose no id: a click finds the chat by this text in
+   * the Claude app's local store. See src/main/chat-lookup.ts.
+   */
+  firstPrompt?: string;
+  /** A chat's number (claude.ai/chat/<uuid>), once found. Cached per thread. */
+  chatUuid?: string;
   /** Task list state, if the thread uses one. */
   tasks: { created: string[]; completed: string[]; lastLabel?: string };
   /** Tool calls completed this turn — the honest step counter. */

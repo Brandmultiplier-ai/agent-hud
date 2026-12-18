@@ -4,6 +4,36 @@
 
 ---
 
+## CHANGED 2026-12-18 (later) — chats open again, via the app's local store; titling fixed
+
+**Titles.** Topic names had silently stopped: the HUD starts with a short
+PATH and `claude` now lives in `~/.local/bin`. `titler.ts` now finds it there
+and logs each distinct failure (`titling failed: …` in hud.log).
+
+**Chat clicks.** A chat's uuid (claude.ai/chat/<uuid>) is in no env var, no
+config file and nothing linking it to the session id; 82,245 files of the app
+data were searched. The Claude app's IndexedDB for claude.ai does keep each
+chat it has shown, as a record `conversationUuid` → uuid followed by its
+messages. The chat records carry no `session_id` (checked). So a click on a
+chat tile searches that store for the thread's first message and takes the
+nearest preceding `conversationUuid` (`src/main/chat-lookup.ts`), then opens
+`claude://claude.ai/chat/<uuid>` (route verified: it opens the chat). The
+result is cached on the thread. Ties are not guessed. Any failure falls back
+to bring-forward-and-copy, and hud.log says why (`chat lookup for …`).
+
+Test without clicking: `bash scripts/find-chat.sh "first words of a chat"`.
+
+### ASSUMPTIONS I MADE
+
+1. **The store layout holds for every chat.** Read from one chat's records.
+   UNVERIFIED until CR checks a few links with find-chat.sh.
+2. **The chat has been shown in the desktop app,** so it is in the store.
+   Chats started on the phone and never opened on the Mac may not be.
+3. **The first line of the first message is distinctive.** Two chats opened
+   with the same words tie, and the click falls back.
+
+---
+
 ## CHANGED 2026-12-18 — chats can't be clicked open; tile titles cleaned
 
 49 of 169 cloud tiles opened only the "name copied" fallback. They are

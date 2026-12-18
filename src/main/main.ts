@@ -14,6 +14,8 @@ import { StateEngine } from '../engine/state-engine.js';
 import { loadSnapshot, saveSnapshot } from '../engine/persistence.js';
 import { project } from '../engine/project.js';
 import { TitleQueue, findClaude, setTitlerLogger } from '../engine/titler.js';
+import { findChatByPrompt } from './chat-lookup.js';
+import { promptForTitle } from '../ingest/hook-adapter.js';
 import { IngestServer } from '../ingest/server.js';
 import { checkAddress, describeAddress } from './address.js';
 import { loadRoutines } from '../ingest/routines.js';
@@ -375,6 +377,34 @@ ipcMain.handle('hud:jump', async (_e, threadId: string) => {
     };
   }
 
+  // A chat: no app id, but its first message can be found in the Claude
+  // app's local store. See chat-lookup.ts. Cached once found.
+  if (t.source === 'cowork-hook') {
+    let uuid = t.chatUuid;
+    if (!uuid) {
+      // Older tiles have no stored first message; their prompt-derived title
+      // will do, minus any app context. A title made of nothing but app
+      // context would match every connected chat, so it is never used.
+      const prompt =
+        t.firstPrompt ??
+        (t.titleFromPrompt && !t.titleGenerated && !t.titleFromApp
+          ? promptForTitle(t.title.replace(/…$/, ''))
+          : undefined);
+      const found = await findChatByPrompt(prompt);
+      log(`chat lookup for ${threadId.slice(0, 8)}: ${found.why}`);
+      uuid = found.uuid;
+      if (uuid && engine.setChatUuid(threadId, uuid)) scheduleSave();
+    }
+    if (uuid) {
+      try {
+        await shell.openExternal(`claude://claude.ai/chat/${uuid}`);
+        return { ok: true, message: 'Opened in Claude.' };
+      } catch {
+        // fall through
+      }
+    }
+  }
+
   // No app id. Verified 2026-12-18: these are almost always Claude CHATS
   // (claude.ai/chat/<uuid>, session origin claude_ai_chat), which run the
   // plugin but expose neither CLAUDE_CODE_REMOTE_SESSION_ID nor their chat
@@ -388,7 +418,7 @@ ipcMain.handle('hud:jump', async (_e, threadId: string) => {
   }
   return {
     ok: true,
-    message: 'Chats can’t be opened directly. Claude is in front and the name is copied — search for it in the sidebar.',
+    message: 'Couldn’t find this chat to open it. Claude is in front and the name is copied — search for it in the sidebar.',
   };
 });
 

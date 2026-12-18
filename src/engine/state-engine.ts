@@ -254,6 +254,9 @@ export class StateEngine {
     // (1) wins because the whole point is that the HUD and the app agree on
     // what a thread is called. It may also arrive late and change — that is
     // the app renaming the thread, and the tile should follow.
+    if (ev.detail.promptText && !thread.firstPrompt) {
+      thread.firstPrompt = ev.detail.promptText.slice(0, 500);
+    }
     if (ev.detail.aiTitle) {
       thread.title = ev.detail.aiTitle;
       thread.titleFromApp = true;
@@ -291,6 +294,7 @@ export class StateEngine {
       seq: 0,
       cwd: ev.detail.cwd,
       appSessionId: ev.detail.appSessionId,
+      firstPrompt: ev.detail.promptText?.slice(0, 500),
       tasks: { created: [], completed: [] },
       stepCount: 0,
       acknowledged: false,
@@ -377,6 +381,14 @@ export class StateEngine {
    * overwrite a genuine app name — a made-up label must never displace the
    * real one. Returns whether it was applied.
    */
+  /** Remember a chat's number once a lookup finds it, so the next click is instant. */
+  setChatUuid(threadId: string, uuid: string): boolean {
+    const t = this.threads.get(threadId);
+    if (!t || t.chatUuid === uuid) return false;
+    t.chatUuid = uuid;
+    return true;
+  }
+
   setGeneratedTitle(threadId: string, title: string): boolean {
     const t = this.threads.get(threadId);
     if (!t || t.titleFromApp) return false;

@@ -146,6 +146,53 @@ test('only finished or failed threads can be acknowledged — never live work', 
   assert.equal(e.acknowledge('nope'), false);
 });
 
+test('a waiting tile can be dismissed, and comes back when the thread moves', () => {
+  const e = new StateEngine();
+  e.apply(ev('input_requested'));
+  assert.equal(e.acknowledge('thread-1'), true);
+  e.apply(ev('idle_nudge', { ts: t(10) }));
+  assert.equal(e.get('thread-1')!.acknowledged, true, 'a nudge must not undo a dismissal');
+  e.apply(ev('prompt_submitted', { ts: t(20) }));
+  assert.equal(e.get('thread-1')!.acknowledged, false);
+
+  e.apply(ev('permission_requested', { ts: t(30) }));
+  assert.equal(e.acknowledge('thread-1'), false, 'a pending approval is not dismissable');
+});
+
+test('the idle nudge never turns a finished thread orange', () => {
+  // Claude Code sends it ~60s after Stop. It is not a question.
+  const e = new StateEngine();
+  e.apply(ev('turn_finished', { detail: { finalMessage: 'All set.' } }));
+  e.apply(ev('idle_nudge', { ts: t(60_000), detail: { activity: 'Claude is waiting for your input' } }));
+  assert.equal(e.get('thread-1')!.state, 'DONE');
+  assert.equal(e.get('thread-1')!.stateSince, T0);
+
+  e.acknowledge('thread-1');
+  e.apply(ev('idle_nudge', { ts: t(61_000) }));
+  assert.equal(e.get('thread-1')!.acknowledged, true, 'cleared must stay cleared');
+});
+
+test('the idle nudge leaves errors and deliberate stops alone, but flags a missed finish', () => {
+  for (const [kind, state] of [
+    ['error', 'ERROR'],
+    ['interrupted', 'IDLE'],
+    ['permission_requested', 'NEEDS_APPROVAL'],
+    ['tool_started', 'NEEDS_INPUT'],
+  ] as const) {
+    const e = new StateEngine();
+    e.apply(ev(kind));
+    e.apply(ev('idle_nudge', { ts: t(60_000) }));
+    assert.equal(e.get('thread-1')!.state, state, kind);
+  }
+});
+
+test('a real question after a finished turn still goes orange', () => {
+  const e = new StateEngine();
+  e.apply(ev('turn_finished'));
+  e.apply(ev('input_requested', { ts: t(10) }));
+  assert.equal(e.get('thread-1')!.state, 'NEEDS_INPUT');
+});
+
 test('clear-all-done clears every DONE thread and its subagents, and nothing else', () => {
   const e = new StateEngine();
   e.apply(ev('turn_finished', { threadId: 'done-1' }));

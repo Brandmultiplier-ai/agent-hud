@@ -75,6 +75,14 @@ test('notification_type splits approval from a plain question', () => {
   });
   assert.equal(approval.ok && approval.event.kind, 'permission_requested');
 
+  const idle = adapt({
+    hook_event_name: 'Notification',
+    session_id: SID,
+    notification_type: 'idle_prompt',
+    message: 'Claude is waiting for your input',
+  });
+  assert.equal(idle.ok && idle.event.kind, 'idle_nudge');
+
   const question = adapt({
     hook_event_name: 'Notification',
     session_id: SID,

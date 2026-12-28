@@ -1,6 +1,26 @@
-# Where things stand — 2026-12-18
+# Where things stand — 2026-12-28
 
 **Read this first.** It is the fastest way to know what works, what is broken, and what to try next.
+
+---
+
+## CHANGED 2026-12-28 — orange tiles that never went away
+
+Claude Code sends an `idle_prompt` notification ("Claude is waiting for your
+input") about 60 seconds after a turn ends. The HUD read it as a question, so
+finished local sessions went from green to orange, which broke sticky DONE.
+Orange tiles had no clear button and never expire, so they stayed for months.
+
+**Changed:** the nudge is its own event kind (`idle_nudge`) and only counts
+when the HUD missed the end of the turn. "Needs you" tiles now have a Dismiss
+button. Approvals still do not. Tiles already stuck need one Dismiss each.
+
+### ASSUMPTIONS I MADE
+
+1. **CR's four stuck tiles came from this nudge.** Their text matches the
+   captured message word for word; his Mac's saved state was not read.
+2. **Dismissing a waiting tile is safe.** It returns on the thread's next
+   real event.
 
 ---
 

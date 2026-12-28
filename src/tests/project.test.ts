@@ -137,13 +137,17 @@ test('durations read like a person wrote them', () => {
   assert.equal(humanDuration(3900), '1h 5m');
 });
 
-test('only finished and failed tiles offer a clear button', () => {
+test('finished and waiting tiles offer a clear button; live work and approvals do not', () => {
   const e = new StateEngine();
   e.apply(ev('tool_started', 'w'));
   e.apply(ev('turn_finished', 'd'));
+  e.apply(ev('input_requested', 'q'));
+  e.apply(ev('permission_requested', 'a'));
   const byId = new Map(project(e.all(), NOW, OPTS).tiles.map((t) => [t.threadId, t]));
   assert.equal(byId.get('w')!.canAcknowledge, false);
   assert.equal(byId.get('d')!.canAcknowledge, true);
+  assert.equal(byId.get('q')!.canAcknowledge, true);
+  assert.equal(byId.get('a')!.canAcknowledge, false);
 });
 
 // ---------------------------------------------------------------------------

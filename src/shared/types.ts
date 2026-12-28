@@ -28,6 +28,8 @@ export type EventKind =
   | 'tool_finished'
   | 'permission_requested'
   | 'input_requested'
+  /** Claude finished ~60s ago and nobody has typed. Not a question. */
+  | 'idle_nudge'
   | 'task_created'
   | 'task_completed'
   | 'subagent_started'
@@ -160,7 +162,7 @@ export type Thread = {
   tasks: { created: string[]; completed: string[]; lastLabel?: string };
   /** Tool calls completed this turn — the honest step counter. */
   stepCount: number;
-  /** Set when the operator acknowledges a DONE tile. Hidden until it revives. */
+  /** Set when the operator clears a finished, failed or waiting tile. Hidden until it revives. */
   acknowledged: boolean;
 };
 

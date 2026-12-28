@@ -6,7 +6,7 @@
 // without a browser.
 
 import type { HudSnapshot, Thread, ThreadState, TileView } from '../shared/types.js';
-import { isHiddenState, progressFor, stateSortOrder } from './state-engine.js';
+import { canAcknowledge, isHiddenState, progressFor, stateSortOrder } from './state-engine.js';
 
 function secondsBetween(fromIso: string, nowMs: number): number {
   const from = Date.parse(fromIso);
@@ -75,7 +75,7 @@ function toTile(t: Thread, nowMs: number, children: TileView[]): TileView {
     activityLine: activityLineFor(t, nowMs),
     progress: progressFor(t),
     progressLabel: progressLabelFor(t, nowMs),
-    canAcknowledge: t.state === 'DONE' || t.state === 'ERROR',
+    canAcknowledge: canAcknowledge(t.state),
     canOpenDirectly: Boolean(t.appSessionId),
     children,
   };

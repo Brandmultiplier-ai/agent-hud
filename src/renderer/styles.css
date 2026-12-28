@@ -148,6 +148,7 @@ h1 { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: u
   font-size: 12px; font-weight: 700; line-height: 1.2; cursor: pointer;
   letter-spacing: .02em;
 }
+.tile.NEEDS_INPUT .ack { background: var(--needs-input); color: #2e1d00; }
 .tile.ERROR .ack { background: var(--error); color: #2b0606; }
 .ack:hover { filter: brightness(1.08); }
 .ack:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

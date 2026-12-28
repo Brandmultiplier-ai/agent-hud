@@ -50,6 +50,15 @@ export function isHiddenState(s: ThreadState): boolean {
   return HIDDEN_STATES.has(s);
 }
 
+/**
+ * States the operator may clear by hand. NEEDS_INPUT is included because an
+ * abandoned session never sends another event, so its tile would otherwise
+ * stay orange forever.
+ */
+export function canAcknowledge(s: ThreadState): boolean {
+  return s === 'DONE' || s === 'ERROR' || s === 'NEEDS_INPUT';
+}
+
 export function stateSortOrder(s: ThreadState): number {
   return STATE_SORT_ORDER[s];
 }
@@ -109,6 +118,7 @@ function impliedState(kind: EventKind): ThreadState | null {
     case 'permission_requested':
       return 'NEEDS_APPROVAL';
     case 'input_requested':
+    case 'idle_nudge': // only reached from WORKING or STALE; see apply()
       return 'NEEDS_INPUT';
     case 'turn_finished':
     case 'subagent_finished':
@@ -166,6 +176,19 @@ export class StateEngine {
    */
   apply(ev: ThreadEvent): Thread {
     const existing = this.threads.get(ev.threadId);
+
+    // The idle nudge only repeats that a turn ended a minute ago. It counts
+    // when the HUD missed that ending (the tile still looks busy). Otherwise
+    // the tile already knows, and applying it would turn a sticky DONE orange
+    // or bring back a tile the operator cleared.
+    if (
+      ev.kind === 'idle_nudge' &&
+      existing &&
+      (existing.acknowledged || (existing.state !== 'WORKING' && existing.state !== 'STALE'))
+    ) {
+      return existing;
+    }
+
     const thread = existing ?? this.createThread(ev);
 
     // Lower-precedence sources never overwrite a higher-precedence thread's
@@ -338,15 +361,15 @@ export class StateEngine {
   }
 
   /**
-   * Acknowledge a DONE thread. This is the self-cleaning mechanism that
-   * replaces manual unpinning, so it is deliberately narrow: only DONE and
-   * ERROR tiles can be acknowledged. Acknowledging something still running
-   * would hide live work, which is the one thing the HUD must never do.
+   * Acknowledge a thread: clear its tile until it next does something. This
+   * replaces manual unpinning, so it is deliberately narrow: see
+   * canAcknowledge(). Hiding work that is still running, or stalled on an
+   * approval, is the one thing the HUD must never do.
    */
   acknowledge(threadId: string): boolean {
     const t = this.threads.get(threadId);
     if (!t) return false;
-    if (t.state !== 'DONE' && t.state !== 'ERROR') return false;
+    if (!canAcknowledge(t.state)) return false;
     t.acknowledged = true;
     // Clearing a thread clears its subagents with it. They are part of that
     // thread's work, they are shown nested inside it, and leaving them behind

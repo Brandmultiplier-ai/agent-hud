@@ -83,7 +83,11 @@ function kindFor(p: RawHookPayload): EventKind | null {
     // as a question for the operator, which is the safer of the two states to
     // guess wrong: an unexpected amber tile costs a glance, a missed approval
     // costs a stalled thread.
+    //
+    // "idle_prompt" is the exception: Claude Code sends it about 60 seconds
+    // after a turn ends if nobody has typed. It is a reminder, not a question.
     case 'Notification':
+      if (p.notification_type === 'idle_prompt') return 'idle_nudge';
       return p.notification_type === 'permission_prompt'
         ? 'permission_requested'
         : 'input_requested';
@@ -129,6 +133,7 @@ function activityFor(kind: EventKind, p: RawHookPayload): string | undefined {
     case 'permission_requested':
       return p.tool_name ? `waiting to approve ${p.tool_name}` : 'waiting for your approval';
     case 'input_requested':
+    case 'idle_nudge':
       return firstLine(p.message) ?? 'waiting on your answer';
     case 'subagent_started':
       return p.agent_type ? `subagent ${p.agent_type} started` : 'subagent started';
